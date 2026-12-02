@@ -1,7 +1,6 @@
 use std::net::{TcpListener, TcpStream};
 
 use common::*;
-use tfhe::prelude::*;
 use tfhe::safe_serialization::{safe_deserialize, safe_serialize};
 use tfhe::{set_server_key, FheBool, FheUint16, ServerKey};
 use std::error::Error;
@@ -14,25 +13,31 @@ use bf::{bf_encrypted, BfResult};
 fn main() -> Res<()> {
     let listener = TcpListener::bind(ADDR).unwrap();
     println!("Currently listening on {ADDR}");
-    let (mut stream, _) = listener.accept().unwrap();
+    loop {
+        let (mut stream, _) = listener.accept()?;
+        if let Err(e) = handle_client(&mut stream) {
+            println!("run failed: {e}");
+        }
+    }
+}
 
-
-    
-    let sk = recv_server_key(&mut stream)?;
+fn handle_client(stream: &mut TcpStream) -> Res <()> {
+    let sk = recv_server_key(stream)?;
     set_server_key(sk.clone());
     rayon::broadcast(|_| set_server_key(sk.clone()));
 
-    let(n, k) = recv_setup(&mut stream)?;
+    let(n, k) = recv_setup(stream)?;
     println!("n = {n}, k = {k}");
 
-    let w = recv_graph(&mut stream, n)?;
-    let (d0, e_t) = recv_query(&mut stream, n)?;
+    let w = recv_graph(stream, n)?;
+    let (d0, e_t) = recv_query(stream, n)?;
 
     let t = Instant::now();
     let result = bf_encrypted(&w, &d0, &e_t, k);
-    println!("bf_encrypted: {:.2?}", t.elapsed());
+    let bf_ms = t.elapsed().as_millis() as u64;
 
-    send_response(&mut stream, &result)?;
+    send_response(stream, &result)?;
+    send_bytes(stream, &bf_ms.to_le_bytes())?;
     println!("done");
     Ok(())
 }
