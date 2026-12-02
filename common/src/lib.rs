@@ -1,4 +1,6 @@
 use std::io::{Read, Result, Write};
+pub mod graph;
+pub mod bf;
 
 pub const ADDR: &str = "127.0.0.1:5877";
 pub const KEY_LIMIT: u64 = 1 << 30;
